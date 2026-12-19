@@ -1,0 +1,70 @@
+{
+  "id": "../",
+  "name": "Alea — Fair Random Number, List Picker & Dice Generator",
+  "short_name": "Alea",
+  "description": "Cryptographically fair random number generator, list picker, balanced team splitter, tabletop dice roller, and coin flipper with verifiable seed mode.",
+  "start_url": "../",
+  "scope": "../",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090b0f",
+  "theme_color": "#090b0f",
+  "lang": "en-US",
+  "dir": "ltr",
+  "categories": ["utilities", "productivity", "games", "education"],
+  "icons": [
+    {
+      "src": "../assets/icons/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/icons/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Random Numbers",
+      "short_name": "Numbers",
+      "description": "Generate unbiased random integers with custom range",
+      "url": "../#numbers",
+      "icons": [
+        {
+          "src": "../assets/icons/favicon.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "List Picker & Teams",
+      "short_name": "List Picker",
+      "description": "Pick winners, shuffle items, or split into teams",
+      "url": "../#list",
+      "icons": [
+        {
+          "src": "../assets/icons/favicon.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Dice & Coin",
+      "short_name": "Dice & Coin",
+      "description": "Roll D4–D100 dice or flip fair coins",
+      "url": "../#dice",
+      "icons": [
+        {
+          "src": "../assets/icons/favicon.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
