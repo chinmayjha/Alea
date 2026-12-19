@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="slate">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>404 — Page Not Found | Alea</title>
+
+  <meta name="description" content="The page you requested could not be found on Alea.">
+  <meta name="robots" content="noindex, follow">
+  <meta name="theme-color" id="themeColorMeta" content="#090b0f">
+  <meta name="color-scheme" content="dark light">
+
+  <!-- Root-relative paths so icons work on nested broken URLs -->
+  <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+  <link rel="icon" type="image/png" href="/assets/icons/favicon.png">
+  <link rel="canonical" href="https://alea.chinmayjha.tech/">
+
+  <!-- Match user's saved Alea theme & accent before first paint -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("alea_settings_v1");
+        if (!raw) return;
+        var s = JSON.parse(raw);
+        var root = document.documentElement;
+        if (s.theme && ["slate", "chalk", "oled"].indexOf(s.theme) !== -1) {
+          root.setAttribute("data-theme", s.theme);
+          var meta = document.getElementById("themeColorMeta");
+          if (meta) {
+            meta.setAttribute("content", s.theme === "chalk" ? "#f6f6f3" : s.theme === "oled" ? "#000000" : "#090b0f");
+          }
+        }
+        if (typeof s.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(s.accent)) {
+          var r = parseInt(s.accent.slice(1, 3), 16);
+          var g = parseInt(s.accent.slice(3, 5), 16);
+          var b = parseInt(s.accent.slice(5, 7), 16);
+          var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          var toHex = function (v) {
+            return Math.min(255, Math.max(0, Math.round(v))).toString(16).padStart(2, "0");
+          };
+          var hover = lum < 0.18
+            ? "#" + toHex(r + (255 - r) * 0.18) + toHex(g + (255 - g) * 0.18) + toHex(b + (255 - b) * 0.18)
+            : "#" + toHex(r * 0.86) + toHex(g * 0.86) + toHex(b * 0.86);
+          root.style.setProperty("--accent", s.accent);
+          root.style.setProperty("--accent-hover", hover);
+          root.style.setProperty("--accent-soft", "rgba(" + r + "," + g + "," + b + ",0.14)");
+          root.style.setProperty("--accent-border", "rgba(" + r + "," + g + "," + b + ",0.36)");
+          root.style.setProperty("--accent-contrast", lum > 0.49 ? "#062117" : "#ffffff");
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --accent: #10b981;
+      --accent-hover: #0d9668;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-border: rgba(16, 185, 129, 0.36);
+      --accent-contrast: #062117;
+      --bg: #090b0f;
+      --surface: #131720;
+      --surface-hover: #212836;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --dot-grid: rgba(255, 255, 255, 0.075);
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+    }
+
+    html[data-theme="chalk"] {
+      --bg: #f6f6f3;
+      --surface: #ffffff;
+      --surface-hover: #f1f1ee;
+      --border: rgba(17, 20, 26, 0.09);
+      --border-strong: rgba(17, 20, 26, 0.18);
+      --dot-grid: rgba(17, 20, 26, 0.085);
+      --text-primary: #11141a;
+      --text-secondary: #4e5564;
+      --text-muted: #767d8d;
+    }
+
+    html[data-theme="oled"] {
+      --bg: #000000;
+      --surface: #0c0e12;
+      --surface-hover: #1c2029;
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.19);
+      --dot-grid: rgba(255, 255, 255, 0.09);
+      --text-primary: #ffffff;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      color: var(--text-primary);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: max(1.25rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .topbar {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .brand svg { color: var(--accent); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.72rem;
+      border-radius: 9999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 500px;
+      background-color: var(--surface);
+      background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+      background-size: 18px 18px;
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 2.5rem 2rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.15rem;
+      margin: 2rem 0;
+    }
+
+    .code-badge {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 1rem 1.75rem;
+      border-radius: 16px;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+    }
+
+    .code-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .code-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(3rem, 11vw, 4.25rem);
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .code-num span {
+      color: var(--accent);
+    }
+
+    h1 {
+      font-size: clamp(1.3rem, 4vw, 1.65rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .desc {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      max-width: 380px;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      width: 100%;
+      margin-top: 0.35rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      height: 46px;
+      padding: 0 1.35rem;
+      border-radius: 9999px;
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: var(--accent-contrast);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover, var(--accent));
+      color: var(--accent-contrast);
+    }
+
+    .btn-secondary {
+      background-color: var(--bg);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--surface-hover);
+      border-color: var(--text-muted);
+    }
+
+    .quick-links {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.25rem;
+    }
+
+    .chip {
+      padding: 0.34rem 0.75rem;
+      border-radius: 9999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: color 140ms ease, border-color 140ms ease;
+    }
+
+    .chip:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    footer {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 480px) {
+      .card { padding: 1.75rem 1.25rem; }
+      .actions { flex-direction: column; }
+      .btn { width: 100%; max-width: 260px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand" aria-label="Alea Home">
+      <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="24" height="24" rx="7" stroke="currentColor" stroke-width="2.2"/>
+        <circle cx="11.5" cy="11.5" r="2.2" fill="currentColor"/>
+        <circle cx="20.5" cy="20.5" r="2.2" fill="currentColor"/>
+        <circle cx="20.5" cy="11.5" r="1.8" fill="currentColor" opacity="0.45"/>
+        <circle cx="11.5" cy="20.5" r="1.8" fill="currentColor" opacity="0.45"/>
+        <circle cx="16" cy="16" r="2.2" fill="currentColor"/>
+      </svg>
+      <span>Alea</span>
+    </a>
+    <span class="status-pill">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span>Out of Range</span>
+    </span>
+  </header>
+
+  <main class="card">
+    <div class="code-badge">
+      <span class="code-kicker">Error Code</span>
+      <div class="code-num">4<span>0</span>4</div>
+    </div>
+
+    <h1>That roll landed off the table.</h1>
+    <p class="desc">
+      The page you’re looking for doesn’t exist or may have moved. Head back to Alea to draw numbers, pick winners, or roll dice.
+    </p>
+
+    <div class="actions">
+      <a href="/" class="btn btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="4"/>
+          <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/>
+          <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>
+          <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+        </svg>
+        <span>Open Alea</span>
+      </a>
+      <button type="button" id="goBackBtn" class="btn btn-secondary">Go Back</button>
+    </div>
+
+    <div class="quick-links" aria-label="Jump directly to a mode">
+      <a href="/#numbers" class="chip">Numbers</a>
+      <a href="/#list" class="chip">List Picker</a>
+      <a href="/#dice" class="chip">Dice &amp; Coin</a>
+    </div>
+  </main>
+
+  <footer>alea.chinmayjha.tech</footer>
+
+  <script>
+    (function () {
+      var backBtn = document.getElementById("goBackBtn");
+      if (backBtn) {
+        backBtn.addEventListener("click", function () {
+          if (window.history.length > 1) {
+            window.history.back();
+          } else {
+            window.location.href = "/";
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

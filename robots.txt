@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://alea.chinmayjha.tech/sitemap.xml
