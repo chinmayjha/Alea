@@ -1,7 +1,7 @@
 /**
  * ==========================================================================
- * ALEA — Fair Random Number, List Picker, Dice & Coin Generator (v1.0)
- * Zero-dependency CSPRNG & Verifiable Seed timing-free engine
+ * ALEA — Fair Random Number, List Picker, Dice & Coin Generator (v1.0.1)
+ * Zero-dependency CSPRNG & Verifiable Seed engine
  * ==========================================================================
  */
 
@@ -25,6 +25,7 @@
   const MAX_DICE_QTY = 12;
   const MAX_COIN_QTY = 10;
   const MAX_HISTORY_ITEMS = 100;
+  const MAX_PROOF_LIST_CHARS = 800;
 
   const DEFAULT_SETTINGS = {
     theme: "slate", // slate | chalk | oled
@@ -132,6 +133,20 @@
     return Math.min(max, Math.max(min, num));
   }
 
+  function parseStrictInt(raw, allowNegative = true) {
+    const str = String(raw ?? "").trim();
+    const pattern = allowNegative ? /^-?\d+$/ : /^\d+$/;
+    if (!pattern.test(str)) return null;
+    const val = Number(str);
+    return Number.isSafeInteger(val) ? val : null;
+  }
+
+  function parseStoredInt(raw, fallback, min, max) {
+    const num = Number(raw);
+    if (!Number.isInteger(num)) return fallback;
+    return clamp(num, min, max);
+  }
+
   function hexToRgb(hex) {
     const clean = String(hex || "").replace("#", "");
     if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { r: 16, g: 185, b: 129 };
@@ -148,14 +163,24 @@
     return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
   }
 
+  function getRelativeLuminance(r, g, b) {
+    const linearize = (c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return (
+      0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+    );
+  }
+
   function getHoverAccent(hex) {
     const { r, g, b } = hexToRgb(hex);
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    if (lum < 0.18) {
+    const lum = getRelativeLuminance(r, g, b);
+    if (lum < 0.04) {
       return rgbToHex(
-        r + (255 - r) * 0.18,
-        g + (255 - g) * 0.18,
-        b + (255 - b) * 0.18,
+        r + (255 - r) * 0.2,
+        g + (255 - g) * 0.2,
+        b + (255 - b) * 0.2,
       );
     }
     return rgbToHex(r * 0.86, g * 0.86, b * 0.86);
@@ -163,8 +188,7 @@
 
   function getContrastColor(hex) {
     const { r, g, b } = hexToRgb(hex);
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return lum > 0.56 ? "#062117" : "#ffffff";
+    return getRelativeLuminance(r, g, b) > 0.179 ? "#090b0f" : "#ffffff";
   }
 
   function formatNumber(n) {
@@ -250,7 +274,6 @@
       if (seedString) {
         const [a, b, c, d] = cyrb128(seedString);
         const nextUint32 = createSfc32Uint32(a, b, c, d);
-        // Warm up PRNG state
         for (let i = 0; i < 12; i++) nextUint32();
         return { nextUint32, seeded: true };
       }
@@ -294,7 +317,6 @@
         return this.shuffle(arr, nextUint32);
       }
 
-      // If count is more than half of a small range, partial Fisher-Yates avoids retries
       if (range <= 500 && count > range / 2) {
         const pool = [];
         for (let v = min; v <= max; v++) pool.push(v);
@@ -509,8 +531,8 @@
         : [];
 
       this.mode = "numbers"; // numbers | list | dice
-      this.lastCopyText = "";
-      this.lastProofUrl = "";
+      this.lastCopyItems = null;
+      this.lastCopyCustom = "";
       this.deferredInstallPrompt = null;
       this.eliminatedIndices = new Set();
 
@@ -757,9 +779,9 @@
       if (saved.numbers) {
         const n = saved.numbers;
         this.state.numbers = {
-          min: clamp(parseInt(n.min, 10) || 0, MIN_BOUND, MAX_BOUND),
-          max: clamp(parseInt(n.max, 10) || 100, MIN_BOUND, MAX_BOUND),
-          count: clamp(parseInt(n.count, 10) || 1, 1, MAX_NUM_COUNT),
+          min: parseStoredInt(n.min, 1, MIN_BOUND, MAX_BOUND),
+          max: parseStoredInt(n.max, 100, MIN_BOUND, MAX_BOUND),
+          count: parseStoredInt(n.count, 1, 1, MAX_NUM_COUNT),
           noDuplicates: Boolean(n.noDuplicates),
           sort: ["drawn", "asc", "desc"].includes(n.sort) ? n.sort : "drawn",
         };
@@ -769,9 +791,9 @@
         const l = saved.list;
         this.state.list = {
           rawText: typeof l.rawText === "string" ? l.rawText : "",
-          pickCount: clamp(parseInt(l.pickCount, 10) || 1, 1, MAX_PICK_COUNT),
+          pickCount: parseStoredInt(l.pickCount, 1, 1, MAX_PICK_COUNT),
           removePicked: Boolean(l.removePicked),
-          teamsCount: clamp(parseInt(l.teamsCount, 10) || 2, 2, 8),
+          teamsCount: parseStoredInt(l.teamsCount, 2, 2, 8),
         };
       }
 
@@ -783,10 +805,10 @@
         this.state.dice = {
           subMode,
           sides: validSides.includes(Number(d.sides)) ? Number(d.sides) : 6,
-          qty: clamp(parseInt(d.qty, 10) || 1, 1, maxQty),
+          qty: parseStoredInt(d.qty, 1, 1, maxQty),
           coinTally: {
-            heads: Math.max(0, parseInt(d.coinTally?.heads, 10) || 0),
-            tails: Math.max(0, parseInt(d.coinTally?.tails, 10) || 0),
+            heads: parseStoredInt(d.coinTally?.heads, 0, 0, 10000000),
+            tails: parseStoredInt(d.coinTally?.tails, 0, 0, 10000000),
           },
         };
       }
@@ -818,19 +840,18 @@
 
       if (this.mode === "numbers") {
         if (params.has("min")) {
-          const v = parseInt(params.get("min"), 10);
-          if (Number.isFinite(v))
+          const v = parseStrictInt(params.get("min"), true);
+          if (v !== null)
             this.state.numbers.min = clamp(v, MIN_BOUND, MAX_BOUND);
         }
         if (params.has("max")) {
-          const v = parseInt(params.get("max"), 10);
-          if (Number.isFinite(v))
+          const v = parseStrictInt(params.get("max"), true);
+          if (v !== null)
             this.state.numbers.max = clamp(v, MIN_BOUND, MAX_BOUND);
         }
         if (params.has("count")) {
-          const v = parseInt(params.get("count"), 10);
-          if (Number.isFinite(v))
-            this.state.numbers.count = clamp(v, 1, MAX_NUM_COUNT);
+          const v = parseStrictInt(params.get("count"), false);
+          if (v !== null) this.state.numbers.count = clamp(v, 1, MAX_NUM_COUNT);
         }
         if (params.has("nodup")) {
           this.state.numbers.noDuplicates = params.get("nodup") === "1";
@@ -843,8 +864,8 @@
         }
       } else if (this.mode === "list") {
         if (params.has("pick")) {
-          const v = parseInt(params.get("pick"), 10);
-          if (Number.isFinite(v))
+          const v = parseStrictInt(params.get("pick"), false);
+          if (v !== null)
             this.state.list.pickCount = clamp(v, 1, MAX_PICK_COUNT);
         }
         if (params.has("items")) {
@@ -856,8 +877,8 @@
         this.state.dice.subMode = sub;
         const maxQty = sub === "coin" ? MAX_COIN_QTY : MAX_DICE_QTY;
         if (params.has("qty")) {
-          const v = parseInt(params.get("qty"), 10);
-          if (Number.isFinite(v)) this.state.dice.qty = clamp(v, 1, maxQty);
+          const v = parseStrictInt(params.get("qty"), false);
+          if (v !== null) this.state.dice.qty = clamp(v, 1, maxQty);
         }
         if (params.has("sides")) {
           const s = Number(params.get("sides"));
@@ -873,12 +894,15 @@
       return false;
     }
 
-    buildProofUrl() {
+    buildProofUrlDetails() {
       const seed = this.state.seed.value.trim();
       if (!this.state.seed.enabled || !seed) {
-        return `${SHARE_BASE_URL}#${this.mode}`;
+        return { url: `${SHARE_BASE_URL}#${this.mode}`, itemsOmitted: false };
       }
+
       const params = new URLSearchParams();
+      let itemsOmitted = false;
+
       if (this.mode === "numbers") {
         params.set("min", String(this.state.numbers.min));
         params.set("max", String(this.state.numbers.max));
@@ -890,8 +914,10 @@
         params.set("pick", String(this.state.list.pickCount));
         const items = this.parseListItems();
         const joined = items.join("\n");
-        if (joined.length > 0 && joined.length <= 800) {
+        if (joined.length > 0 && joined.length <= MAX_PROOF_LIST_CHARS) {
           params.set("items", joined);
+        } else if (joined.length > MAX_PROOF_LIST_CHARS) {
+          itemsOmitted = true;
         }
       } else if (this.mode === "dice") {
         params.set("sub", this.state.dice.subMode);
@@ -900,8 +926,12 @@
           params.set("sides", String(this.state.dice.sides));
         }
       }
+
       params.set("seed", seed);
-      return `${SHARE_BASE_URL}#${this.mode}?${params.toString()}`;
+      return {
+        url: `${SHARE_BASE_URL}#${this.mode}?${params.toString()}`,
+        itemsOmitted,
+      };
     }
 
     syncInputsFromState() {
@@ -926,13 +956,28 @@
     }
 
     // ----------------------------------------------------------------------
+    // COPY PAYLOAD HELPERS
+    // ----------------------------------------------------------------------
+    clearCurrentResult() {
+      this.lastCopyItems = null;
+      this.lastCopyCustom = "";
+    }
+
+    getCurrentCopyText() {
+      if (Array.isArray(this.lastCopyItems) && this.lastCopyItems.length > 0) {
+        const sep = this.settings.copySep === "newline" ? "\n" : ", ";
+        return this.lastCopyItems.join(sep);
+      }
+      return this.lastCopyCustom || "";
+    }
+
+    // ----------------------------------------------------------------------
     // MODE & UI SYNCHRONIZATION
     // ----------------------------------------------------------------------
     setMode(newMode, updateHash = true) {
       if (!["numbers", "list", "dice"].includes(newMode)) return;
       this.mode = newMode;
-      this.lastCopyText = "";
-      this.lastProofUrl = "";
+      this.clearCurrentResult();
 
       if (updateHash) {
         try {
@@ -950,7 +995,6 @@
     renderModeUI() {
       this.dom.root.setAttribute("data-mode", this.mode);
 
-      // Tabs
       this.dom.modeTabs.forEach((tab) => {
         tab.setAttribute(
           "aria-selected",
@@ -958,13 +1002,11 @@
         );
       });
 
-      // Panels
       if (this.dom.numbersPanel)
         this.dom.numbersPanel.hidden = this.mode !== "numbers";
       if (this.dom.listPanel) this.dom.listPanel.hidden = this.mode !== "list";
       if (this.dom.dicePanel) this.dom.dicePanel.hidden = this.mode !== "dice";
 
-      // Primary action label & icon
       if (this.mode === "numbers") {
         this.dom.primaryActionLabel.textContent =
           this.state.numbers.count > 1
@@ -1011,7 +1053,6 @@
 
     parseListItems() {
       const raw = this.state.list.rawText || "";
-      // Split by newlines; if single line contains commas, split by commas
       const lines = raw
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -1142,7 +1183,7 @@
     }
 
     syncCopyButtons() {
-      const hasResult = Boolean(this.lastCopyText);
+      const hasResult = Boolean(this.getCurrentCopyText());
       if (this.dom.copyResultBtn) this.dom.copyResultBtn.disabled = !hasResult;
       if (this.dom.copyResultTopBtn)
         this.dom.copyResultTopBtn.disabled = !hasResult;
@@ -1204,9 +1245,9 @@
 
     // --- MODE 1: NUMBERS ---
     validateNumbers() {
-      const minVal = Number(this.dom.numMin?.value);
-      const maxVal = Number(this.dom.numMax?.value);
-      const countVal = Number(this.dom.numCount?.value);
+      const minVal = parseStrictInt(this.dom.numMin?.value, true);
+      const maxVal = parseStrictInt(this.dom.numMax?.value, true);
+      const countVal = parseStrictInt(this.dom.numCount?.value, false);
 
       const clearErr = () => {
         this.dom.numMin?.classList.remove("is-invalid");
@@ -1225,21 +1266,13 @@
         return null;
       };
 
-      if (
-        !Number.isInteger(minVal) ||
-        minVal < MIN_BOUND ||
-        minVal > MAX_BOUND
-      ) {
+      if (minVal === null || minVal < MIN_BOUND || minVal > MAX_BOUND) {
         return fail(
           "Min must be a whole number between -1,000,000,000 and 1,000,000,000.",
           this.dom.numMin,
         );
       }
-      if (
-        !Number.isInteger(maxVal) ||
-        maxVal < MIN_BOUND ||
-        maxVal > MAX_BOUND
-      ) {
+      if (maxVal === null || maxVal < MIN_BOUND || maxVal > MAX_BOUND) {
         return fail(
           "Max must be a whole number between -1,000,000,000 and 1,000,000,000.",
           this.dom.numMax,
@@ -1248,13 +1281,9 @@
       if (minVal > maxVal) {
         return fail("Min cannot be greater than Max.", this.dom.numMin);
       }
-      if (
-        !Number.isInteger(countVal) ||
-        countVal < 1 ||
-        countVal > MAX_NUM_COUNT
-      ) {
+      if (countVal === null || countVal < 1 || countVal > MAX_NUM_COUNT) {
         return fail(
-          `Count must be between 1 and ${MAX_NUM_COUNT}.`,
+          `Count must be a whole number between 1 and ${MAX_NUM_COUNT}.`,
           this.dom.numCount,
         );
       }
@@ -1301,7 +1330,6 @@
         results.sort((a, b) => b - a);
       }
 
-      // Render Viewport
       this.dom.stageViewport.innerHTML = "";
       if (results.length === 1) {
         const valStr = formatNumber(results[0]);
@@ -1322,7 +1350,6 @@
         this.dom.stageViewport.appendChild(grid);
       }
 
-      // Render Meta Stats
       const metaItems = [];
       if (results.length > 1) {
         const sum = results.reduce((a, b) => a + b, 0);
@@ -1339,9 +1366,8 @@
       }
       this.renderMeta(metaItems);
 
-      const sep = this.settings.copySep === "newline" ? "\n" : ", ";
-      this.lastCopyText = results.join(sep);
-      this.lastProofUrl = this.buildProofUrl();
+      this.lastCopyItems = results.map(String);
+      this.lastCopyCustom = "";
 
       this.triggerStageAnimation();
       this.sound.play("number", this.settings.sound);
@@ -1360,7 +1386,7 @@
         this.logHistory({
           mode: "Numbers",
           result: preview,
-          copyValue: this.lastCopyText,
+          copyValue: this.getCurrentCopyText(),
           meta: `${formatNumber(min)} to ${formatNumber(max)}${seeded ? ` · Seed: ${seed}` : ""}`,
           seeded,
         });
@@ -1368,18 +1394,39 @@
     }
 
     // --- MODE 2: LIST PICKER, SHUFFLE & TEAMS ---
-    showListError(msg) {
+    showListError(msg, invalidEl = null) {
+      this.dom.pickCount?.classList.remove("is-invalid");
       if (!this.dom.listError) return;
       if (!msg) {
         this.dom.listError.hidden = true;
         return;
       }
+      invalidEl?.classList.add("is-invalid");
       this.dom.listError.textContent = msg;
       this.dom.listError.hidden = false;
     }
 
-    pickFromList(recordHistory = true) {
+    validatePickCount() {
+      const val = parseStrictInt(this.dom.pickCount?.value, false);
+      if (val === null || val < 1 || val > MAX_PICK_COUNT) {
+        this.showListError(
+          `Winners to pick must be a whole number between 1 and ${MAX_PICK_COUNT}.`,
+          this.dom.pickCount,
+        );
+        return null;
+      }
       this.showListError("");
+      this.state.list.pickCount = val;
+      return val;
+    }
+
+    pickFromList(recordHistory = true) {
+      const pickVal = this.validatePickCount();
+      if (pickVal === null) {
+        this.vibrate([30, 30, 30]);
+        return;
+      }
+
       const allItems = this.parseListItems();
       if (allItems.length === 0) {
         this.showListError("Add at least one item to pick from.");
@@ -1400,20 +1447,7 @@
         return;
       }
 
-      const rawPick = parseInt(this.dom.pickCount?.value, 10);
-      if (
-        !Number.isInteger(rawPick) ||
-        rawPick < 1 ||
-        rawPick > MAX_PICK_COUNT
-      ) {
-        this.showListError(
-          `Winners to pick must be between 1 and ${MAX_PICK_COUNT}.`,
-        );
-        return;
-      }
-      this.state.list.pickCount = rawPick;
-
-      const count = Math.min(rawPick, pool.length);
+      const count = Math.min(pickVal, pool.length);
       const seed = this.getActiveSeedOrEmpty();
       const { nextUint32, seeded } = this.rng.createSource(seed);
 
@@ -1424,7 +1458,6 @@
         picked.forEach((entry) => this.eliminatedIndices.add(entry.index));
       }
 
-      // Render Viewport
       this.dom.stageViewport.innerHTML = "";
       if (picked.length === 1) {
         const tag = document.createElement("span");
@@ -1462,10 +1495,9 @@
       if (seeded) meta.push(`Seed <strong>${this.escapeHtml(seed)}</strong>`);
       this.renderMeta(meta);
 
-      const sep = this.settings.copySep === "newline" ? "\n" : ", ";
       const names = picked.map((p) => p.text);
-      this.lastCopyText = names.join(sep);
-      this.lastProofUrl = this.buildProofUrl();
+      this.lastCopyItems = names;
+      this.lastCopyCustom = "";
 
       this.triggerStageAnimation();
       this.sound.play("pick", this.settings.sound);
@@ -1485,7 +1517,7 @@
         this.logHistory({
           mode: "List Pick",
           result: preview,
-          copyValue: this.lastCopyText,
+          copyValue: this.getCurrentCopyText(),
           meta: `${pool.length} items${seeded ? ` · Seed: ${seed}` : ""}`,
           seeded,
         });
@@ -1527,7 +1559,8 @@
       if (seeded) meta.push(`Seed <strong>${this.escapeHtml(seed)}</strong>`);
       this.renderMeta(meta);
 
-      this.lastCopyText = shuffled
+      this.lastCopyItems = null;
+      this.lastCopyCustom = shuffled
         .map((item, i) => `${i + 1}. ${item}`)
         .join("\n");
       this.triggerStageAnimation();
@@ -1540,7 +1573,7 @@
         result:
           shuffled.slice(0, 4).join(", ") +
           (shuffled.length > 4 ? ` … (${shuffled.length})` : ""),
-        copyValue: this.lastCopyText,
+        copyValue: this.lastCopyCustom,
         meta: `${shuffled.length} items${seeded ? ` · Seed: ${seed}` : ""}`,
         seeded,
       });
@@ -1600,7 +1633,8 @@
       if (seeded) meta.push(`Seed <strong>${this.escapeHtml(seed)}</strong>`);
       this.renderMeta(meta);
 
-      this.lastCopyText = teams
+      this.lastCopyItems = null;
+      this.lastCopyCustom = teams
         .map((members, idx) => `Team ${idx + 1}: ${members.join(", ")}`)
         .join("\n");
       this.triggerStageAnimation();
@@ -1611,7 +1645,7 @@
       this.logHistory({
         mode: "Teams",
         result: `${numTeams} teams (${pool.length} items)`,
-        copyValue: this.lastCopyText,
+        copyValue: this.lastCopyCustom,
         meta: seeded ? `Seed: ${seed}` : "Balanced shuffle",
         seeded,
       });
@@ -1653,7 +1687,6 @@
         });
         this.dom.stageViewport.appendChild(tray);
 
-        // Live Session Heads/Tails Tally Bar
         const total = d.coinTally.heads + d.coinTally.tails;
         if (total > 0) {
           const hPct = Math.round((d.coinTally.heads / total) * 100);
@@ -1680,9 +1713,8 @@
         if (seeded) meta.push(`Seed <strong>${this.escapeHtml(seed)}</strong>`);
         this.renderMeta(meta);
 
-        const sep = this.settings.copySep === "newline" ? "\n" : ", ";
-        this.lastCopyText = flips.join(sep);
-        this.lastProofUrl = this.buildProofUrl();
+        this.lastCopyItems = flips;
+        this.lastCopyCustom = "";
 
         this.triggerStageAnimation();
         this.sound.play("coin", this.settings.sound);
@@ -1697,7 +1729,7 @@
           this.logHistory({
             mode: "Coin",
             result: preview,
-            copyValue: this.lastCopyText,
+            copyValue: this.getCurrentCopyText(),
             meta: `${d.qty} coin${d.qty > 1 ? "s" : ""}${seeded ? ` · Seed: ${seed}` : ""}`,
             seeded,
           });
@@ -1741,11 +1773,11 @@
       if (seeded) meta.push(`Seed <strong>${this.escapeHtml(seed)}</strong>`);
       this.renderMeta(meta);
 
-      this.lastCopyText =
+      this.lastCopyItems = null;
+      this.lastCopyCustom =
         rolls.length > 1
           ? `${rolls.join(", ")} (Total: ${sum})`
           : String(rolls[0]);
-      this.lastProofUrl = this.buildProofUrl();
 
       this.triggerStageAnimation();
       this.sound.play("dice", this.settings.sound);
@@ -1761,7 +1793,7 @@
         this.logHistory({
           mode: `${d.qty}D${d.sides}`,
           result: preview,
-          copyValue: this.lastCopyText,
+          copyValue: this.lastCopyCustom,
           meta: seeded ? `Seed: ${seed}` : `Range 1–${d.sides}`,
           seeded,
         });
@@ -1799,7 +1831,7 @@
         textY = 40;
       } else if (sides === 12) {
         shape =
-          '<polygon points="32,5 54,17 57,41 42,58 22,58 7,41 10,17" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>';
+          '<polygon points="32,6 47.3,11 56.7,24 56.7,40 47.3,53 32,58 16.7,53 7.3,40 7.3,24 16.7,11" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>';
       } else if (sides === 100) {
         shape =
           '<circle cx="32" cy="32" r="26" stroke="currentColor" stroke-width="2.5"/>';
@@ -1968,17 +2000,27 @@
     // HELPERS: COPY, VIBRATION, TOASTS, PWA
     // ----------------------------------------------------------------------
     async copyCurrentResult() {
-      if (!this.lastCopyText) return;
-      const ok = await copyText(this.lastCopyText);
+      const text = this.getCurrentCopyText();
+      if (!text) return;
+      const ok = await copyText(text);
       this.toast(ok ? "Result copied to clipboard." : "Could not copy result.");
     }
 
     async copyProofLink() {
       const seed = this.getActiveSeedOrEmpty();
       if (!seed) return;
-      const url = this.buildProofUrl();
+      const { url, itemsOmitted } = this.buildProofUrlDetails();
       const ok = await copyText(url);
-      this.toast(ok ? "Verifiable proof link copied." : "Could not copy link.");
+      if (!ok) {
+        this.toast("Could not copy link.");
+        return;
+      }
+      this.toast(
+        itemsOmitted
+          ? "Proof link copied (list too long for URL — share items separately)."
+          : "Verifiable proof link copied.",
+        { duration: itemsOmitted ? 4200 : 2600 },
+      );
     }
 
     vibrate(pattern) {
@@ -2091,10 +2133,17 @@
       });
 
       window.addEventListener("hashchange", () => {
+        const prevMode = this.mode;
         const hydrated = this.hydrateFromHash();
         this.syncInputsFromState();
-        this.renderModeUI();
-        if (hydrated) this.runPrimaryAction(false);
+        if (!hydrated && this.mode !== prevMode) {
+          this.clearCurrentResult();
+          this.renderModeUI();
+          this.renderPlaceholder();
+        } else {
+          this.renderModeUI();
+          if (hydrated) this.runPrimaryAction(false);
+        }
       });
 
       this.dom.modeTabs.forEach((tab) => {
@@ -2138,16 +2187,31 @@
         });
       });
 
-      [this.dom.numMin, this.dom.numMax, this.dom.numCount].forEach((input) => {
-        input?.addEventListener("input", () => {
-          this.validateNumbers();
-          this.renderModeUI();
-          this.persistState();
-        });
+      const intFields = [
+        [this.dom.numMin, true],
+        [this.dom.numMax, true],
+        [this.dom.numCount, false],
+      ];
+
+      intFields.forEach(([input, allowNeg]) => {
         input?.addEventListener("keydown", (e) => {
+          const blocked = allowNeg
+            ? ["e", "E", "+", "."]
+            : ["e", "E", "+", "-", "."];
+          if (blocked.includes(e.key)) {
+            e.preventDefault();
+            return;
+          }
           if (e.key === "Enter") {
             e.preventDefault();
             this.generateNumbers(true);
+          }
+        });
+
+        input?.addEventListener("input", () => {
+          if (this.validateNumbers()) {
+            this.renderModeUI();
+            this.persistState();
           }
         });
       });
@@ -2201,13 +2265,22 @@
         this.persistState();
       });
 
-      this.dom.pickCount?.addEventListener("input", (e) => {
-        const v = parseInt(e.target.value, 10);
-        if (Number.isFinite(v)) {
-          this.state.list.pickCount = clamp(v, 1, MAX_PICK_COUNT);
+      this.dom.pickCount?.addEventListener("keydown", (e) => {
+        if (["e", "E", "+", "-", "."].includes(e.key)) {
+          e.preventDefault();
+          return;
         }
-        this.renderModeUI();
-        this.persistState();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          this.pickFromList(true);
+        }
+      });
+
+      this.dom.pickCount?.addEventListener("input", () => {
+        if (this.validatePickCount() !== null) {
+          this.renderModeUI();
+          this.persistState();
+        }
       });
 
       this.dom.removePickedToggle?.addEventListener("change", (e) => {
@@ -2253,7 +2326,7 @@
         btn.addEventListener("click", () => {
           this.state.dice.subMode =
             btn.dataset.chanceSub === "coin" ? "coin" : "dice";
-          this.lastCopyText = "";
+          this.clearCurrentResult();
           this.renderModeUI();
           this.renderPlaceholder();
           this.persistState();
@@ -2289,6 +2362,8 @@
         this.syncDiceControlsUI();
         this.persistState();
         if (this.mode === "dice" && this.state.dice.subMode === "coin") {
+          this.clearCurrentResult();
+          this.syncCopyButtons();
           this.renderPlaceholder();
         }
         this.toast("Coin tally reset.");
@@ -2428,7 +2503,7 @@
 
       this.dom.shareBtn?.addEventListener("click", async (e) => {
         const trigger = e.currentTarget;
-        const shareUrl = this.buildProofUrl();
+        const { url: shareUrl } = this.buildProofUrlDetails();
         if (this.dom.shareUrlInput) this.dom.shareUrlInput.value = shareUrl;
 
         if (navigator.share) {
@@ -2500,7 +2575,7 @@
           break;
         case "c":
         case "C":
-          if (this.lastCopyText) {
+          if (this.getCurrentCopyText()) {
             e.preventDefault();
             this.copyCurrentResult();
           }
